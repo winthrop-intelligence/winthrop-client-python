@@ -21,7 +21,7 @@ Method | HTTP request | Description
 
 File a PDF as a coach's RawContract (WINAD-10702), for example an outside-income form a school emailed, so that it can be attached to the coach's income report: take the returned `id` and send it as `raw_contract_id` to PATCH /income_reports/{incomeReportId} (or POST /income_reports). Send multipart/form-data with the PDF as `file` and the owner as `coach_id`. The file must really be a PDF (its bytes are checked, not its name or declared type) and its name at most 255 characters (counted after Active Storage's sanitiser, as for PUT /raw_contracts/{raw_contractId}/file). There is no size limit of our own: the API gateway's request limit applies.
 
-This creates a RawContract only, not a pending contract: unlike POST /contracts it adds nothing to the contract-entry queue and no Contract exists for the document. A RawContract has no coach column; the income report that takes the document over carries the coach. `coach_id` must be a coach the caller may see and decides the document's school: the coach's current school (null without a position this season), or `school_id` when it is sent. The document is a COACH one, so exactly one Mistral OCR job is queued, as for an upload in the admin UI; read the text from GET /raw_contracts/{raw_contractId}/ocr_text once it finishes. The file is served by GET /raw_contracts/{raw_contractId}/view_file and /download.
+This creates a RawContract only, not a pending contract: unlike POST /contracts it adds nothing to the contract-entry queue and no Contract exists for the document. A RawContract has no coach column; the income report that takes the document over carries the coach. `coach_id` must be a coach the caller may see. The document's school is `school_id` when it is sent, else the coach's current school. A coach with no position this season has no current school, so `school_id` is then required and an upload without it is refused (WINAD-10751). The document is a COACH one, so exactly one Mistral OCR job is queued, as for an upload in the admin UI; read the text from GET /raw_contracts/{raw_contractId}/ocr_text once it finishes. The file is served by GET /raw_contracts/{raw_contractId}/view_file and /download.
 
 `start_on` and `end_on` are the dates of a Contract, which a RawContract cannot hold. Send both (YYYY-MM-DD, the end not before the start) to file a dated, published Coach contract on the coach in the same transaction, as the admin's contract upload does (`contract_id` is then set); send neither to create no Contract. One of them alone is refused. Use POST /contracts and its publish call for an undated pending contract or an at-will one.
 
@@ -66,7 +66,7 @@ with winthrop_client_python.ApiClient(configuration) as api_client:
     api_instance = winthrop_client_python.RawContractsApi(api_client)
     file = None # bytearray | The PDF
     coach_id = 56 # int | The coach the document is filed for
-    school_id = 56 # int | Optional. The school the document is filed under. Defaults to the coach's current school. (optional)
+    school_id = 56 # int | The school the document is filed under. Optional when the coach has a position this season (the coach's current school is used); required otherwise (WINAD-10751), else the upload is refused with 422 (errors.school_id). An unknown school is refused with 422 (errors.school_id, \\\"was not found\\\"). (optional)
     start_on = '2013-10-20' # date | Optional, YYYY-MM-DD. Together with end_on it also files a dated Coach contract (see above). (optional)
     end_on = '2013-10-20' # date | Optional, YYYY-MM-DD, not before start_on. Required with start_on and refused without it. (optional)
     change_note = 'change_note_example' # str | Optional. Why this change is being made, for the internal audit history. It is stored on every audit version this write creates. At most 500 characters after trimming; blank is the same as omitted; a value that is not text (a NUL character included) or is longer is refused with 422 (errors.change_note) before anything is written. Never returned by the write. (optional)
@@ -88,7 +88,7 @@ Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **file** | **bytearray**| The PDF | 
  **coach_id** | **int**| The coach the document is filed for | 
- **school_id** | **int**| Optional. The school the document is filed under. Defaults to the coach&#39;s current school. | [optional] 
+ **school_id** | **int**| The school the document is filed under. Optional when the coach has a position this season (the coach&#39;s current school is used); required otherwise (WINAD-10751), else the upload is refused with 422 (errors.school_id). An unknown school is refused with 422 (errors.school_id, \\\&quot;was not found\\\&quot;). | [optional] 
  **start_on** | **date**| Optional, YYYY-MM-DD. Together with end_on it also files a dated Coach contract (see above). | [optional] 
  **end_on** | **date**| Optional, YYYY-MM-DD, not before start_on. Required with start_on and refused without it. | [optional] 
  **change_note** | **str**| Optional. Why this change is being made, for the internal audit history. It is stored on every audit version this write creates. At most 500 characters after trimming; blank is the same as omitted; a value that is not text (a NUL character included) or is longer is refused with 422 (errors.change_note) before anything is written. Never returned by the write. | [optional] 
@@ -113,7 +113,7 @@ Name | Type | Description  | Notes
 **201** | The RawContract was created and its text extraction queued |  -  |
 **401** | Unauthorized |  -  |
 **403** | Forbidden (missing winad_write scope or not permitted to create RawContracts) |  -  |
-**422** | The upload was refused (errors.file for a missing or non-PDF file, a file name longer than 255 characters or with a NUL character or bytes that are not UTF-8; errors.coach_id for a missing or unknown coach; errors.school_id for an unknown school; errors.start_on or errors.end_on for a malformed date, an end before the start or only one of the two; errors.change_note). Nothing was created. |  -  |
+**422** | The upload was refused (errors.file for a missing or non-PDF file, a file name longer than 255 characters or with a NUL character or bytes that are not UTF-8; errors.coach_id for a missing or unknown coach; errors.school_id for an unknown school, or for no school_id when the coach has no current school; errors.start_on or errors.end_on for a malformed date, an end before the start or only one of the two; errors.change_note). Nothing was created. |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 

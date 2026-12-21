@@ -5,6 +5,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**replacement_version** | **str** | Opaque replacement precondition for a Pending note. Read with GET before review. | [optional] 
 **id** | **int** |  | 
 **requested_item_id** | **int** |  | 
 **note** | **str** |  | 

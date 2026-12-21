@@ -563,6 +563,8 @@ docs/CreateDeskRequestRequest.md
 docs/CreateFavorite201Response.md
 docs/CreateFavoriteRequest.md
 docs/CreateFavoritesCategoryRequest.md
+docs/CreateFirstRequestedItemNoteRequest.md
+docs/CreateFirstRequestedItemNoteRequestRiNote.md
 docs/CreateFoiaRequestBuilderRequest.md
 docs/CreateFoiaRequestBuilderRequestFoiaRequestBuilder.md
 docs/CreateFoiaRequestRequest.md
@@ -975,6 +977,8 @@ docs/HumanOverrideRequestJobPost.md
 docs/HumanOverrideResult.md
 docs/IdName.md
 docs/IncomeReport.md
+docs/IncomeReportAttachFileConflict.md
+docs/IncomeReportAttachedFile.md
 docs/IncomeReportCollection.md
 docs/IncomeReportCreate.md
 docs/IncomeReportInput.md
@@ -1066,9 +1070,11 @@ docs/PendingGameContract.md
 docs/PendingGameContractCollection.md
 docs/PendingGameContractErrorsResponse.md
 docs/PendingGameContractReceipt.md
-docs/PendingGameContractReceiptOccurrencesInner.md
+docs/PendingGameContractReceiptOccurrence.md
 docs/PendingGameContractSkip.md
 docs/PendingGameContractSkipSkip.md
+docs/PendingGameContractState.md
+docs/PendingGameContractStateReceipt.md
 docs/PendingGameContractWrite.md
 docs/PendingGameContractWriteExpectedGamesInner.md
 docs/PendingGameContractWriteGameContract.md
@@ -1137,6 +1143,8 @@ docs/RecruitingPositionEntry.md
 docs/RegenerateRawContractOcrText200Response.md
 docs/RegenerateRawContractPdf200Response.md
 docs/RemoteJobPost.md
+docs/ReplacePendingRequestedItemRiNoteRequest.md
+docs/ReplacePendingRequestedItemRiNoteRequestRiNote.md
 docs/ReportingApi.md
 docs/RequestedItem.md
 docs/RequestedItemCollection.md
@@ -1290,6 +1298,7 @@ docs/UpdateAdminConferencesRequest.md
 docs/UpdateAdminConferencesRequestConference.md
 docs/UpdateAdminConferenceshipsRequest.md
 docs/UpdateAdminConferenceshipsRequestConferenceship.md
+docs/UpdateAdminContractRequestRawContract.md
 docs/UpdateAdminDealRequest.md
 docs/UpdateAdminDealRequestDeal.md
 docs/UpdateAdminDealRequestDealRawContractAttributes.md
@@ -1400,6 +1409,16 @@ setup.cfg
 setup.py
 test-requirements.txt
 test/__init__.py
+test/test_create_first_requested_item_note_request.py
+test/test_create_first_requested_item_note_request_ri_note.py
+test/test_income_report_attach_file_conflict.py
+test/test_income_report_attached_file.py
+test/test_pending_game_contract_receipt_occurrence.py
+test/test_pending_game_contract_state.py
+test/test_pending_game_contract_state_receipt.py
+test/test_replace_pending_requested_item_ri_note_request.py
+test/test_replace_pending_requested_item_ri_note_request_ri_note.py
+test/test_update_admin_contract_request_raw_contract.py
 tox.ini
 winthrop_client_python/__init__.py
 winthrop_client_python/api/__init__.py
@@ -1982,6 +2001,8 @@ winthrop_client_python/models/create_desk_request_request.py
 winthrop_client_python/models/create_favorite201_response.py
 winthrop_client_python/models/create_favorite_request.py
 winthrop_client_python/models/create_favorites_category_request.py
+winthrop_client_python/models/create_first_requested_item_note_request.py
+winthrop_client_python/models/create_first_requested_item_note_request_ri_note.py
 winthrop_client_python/models/create_foia_request_builder_request.py
 winthrop_client_python/models/create_foia_request_builder_request_foia_request_builder.py
 winthrop_client_python/models/create_foia_request_request.py
@@ -2389,6 +2410,8 @@ winthrop_client_python/models/human_override_request_job_post.py
 winthrop_client_python/models/human_override_result.py
 winthrop_client_python/models/id_name.py
 winthrop_client_python/models/income_report.py
+winthrop_client_python/models/income_report_attach_file_conflict.py
+winthrop_client_python/models/income_report_attached_file.py
 winthrop_client_python/models/income_report_collection.py
 winthrop_client_python/models/income_report_create.py
 winthrop_client_python/models/income_report_input.py
@@ -2478,9 +2501,11 @@ winthrop_client_python/models/pending_game_contract.py
 winthrop_client_python/models/pending_game_contract_collection.py
 winthrop_client_python/models/pending_game_contract_errors_response.py
 winthrop_client_python/models/pending_game_contract_receipt.py
-winthrop_client_python/models/pending_game_contract_receipt_occurrences_inner.py
+winthrop_client_python/models/pending_game_contract_receipt_occurrence.py
 winthrop_client_python/models/pending_game_contract_skip.py
 winthrop_client_python/models/pending_game_contract_skip_skip.py
+winthrop_client_python/models/pending_game_contract_state.py
+winthrop_client_python/models/pending_game_contract_state_receipt.py
 winthrop_client_python/models/pending_game_contract_write.py
 winthrop_client_python/models/pending_game_contract_write_expected_games_inner.py
 winthrop_client_python/models/pending_game_contract_write_game_contract.py
@@ -2547,6 +2572,8 @@ winthrop_client_python/models/recruiting_position_entry.py
 winthrop_client_python/models/regenerate_raw_contract_ocr_text200_response.py
 winthrop_client_python/models/regenerate_raw_contract_pdf200_response.py
 winthrop_client_python/models/remote_job_post.py
+winthrop_client_python/models/replace_pending_requested_item_ri_note_request.py
+winthrop_client_python/models/replace_pending_requested_item_ri_note_request_ri_note.py
 winthrop_client_python/models/requested_item.py
 winthrop_client_python/models/requested_item_collection.py
 winthrop_client_python/models/requested_item_note.py
@@ -2697,6 +2724,7 @@ winthrop_client_python/models/update_admin_conferences_request.py
 winthrop_client_python/models/update_admin_conferences_request_conference.py
 winthrop_client_python/models/update_admin_conferenceships_request.py
 winthrop_client_python/models/update_admin_conferenceships_request_conferenceship.py
+winthrop_client_python/models/update_admin_contract_request_raw_contract.py
 winthrop_client_python/models/update_admin_deal_request.py
 winthrop_client_python/models/update_admin_deal_request_deal.py
 winthrop_client_python/models/update_admin_deal_request_deal_raw_contract_attributes.py

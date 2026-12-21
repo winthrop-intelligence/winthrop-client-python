@@ -6,6 +6,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **uploaded_data** | **bytearray** |  | [optional] 
+**school_id** | **int** | The school the PDF is filed under (WINAD-10751). Optional when the coach has a position this season (the coach&#39;s current school is used); required otherwise. Only read when uploaded_data is sent. | [optional] 
 
 ## Example
 
