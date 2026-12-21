@@ -8,7 +8,7 @@ Name | Type | Description | Notes
 **status** | **str** |  | 
 **schema_version** | **str** |  | 
 **raw_contract_id** | **int** |  | 
-**occurrences** | [**List[PendingGameContractReceiptOccurrencesInner]**](PendingGameContractReceiptOccurrencesInner.md) |  | 
+**occurrences** | [**List[PendingGameContractReceiptOccurrence]**](PendingGameContractReceiptOccurrence.md) |  | 
 
 ## Example
 

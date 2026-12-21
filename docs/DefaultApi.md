@@ -5,6 +5,7 @@ All URIs are relative to *http://api-gateway.default.svc.cluster.local*
 Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**archive_admin_foia_labels**](DefaultApi.md#archive_admin_foia_labels) | **POST** /api/v1/admin/foia_labels/{id}/archive | 
+[**attach_income_report_file**](DefaultApi.md#attach_income_report_file) | **POST** /api/v1/income_reports/{incomeReportId}/attach_file | 
 [**average_conference_comp**](DefaultApi.md#average_conference_comp) | **GET** /api/v1/compensations/average_conference_comp | 
 [**average_division_comp**](DefaultApi.md#average_division_comp) | **GET** /api/v1/compensations/average_division_comp | 
 [**average_school_comp**](DefaultApi.md#average_school_comp) | **GET** /api/v1/compensations/average_school_comp | 
@@ -86,6 +87,7 @@ Method | HTTP request | Description
 [**create_desk_request**](DefaultApi.md#create_desk_request) | **POST** /api/v1/desk_requests | 
 [**create_favorite**](DefaultApi.md#create_favorite) | **POST** /api/v1/favorites | 
 [**create_favorites_category**](DefaultApi.md#create_favorites_category) | **POST** /api/v1/favorites_categories | 
+[**create_first_requested_item_note**](DefaultApi.md#create_first_requested_item_note) | **POST** /api/v1/requested_items/{requestedItemId}/ri_note/create_if_blank | 
 [**create_foia_label**](DefaultApi.md#create_foia_label) | **POST** /api/v1/foia_labels | 
 [**create_foia_request**](DefaultApi.md#create_foia_request) | **POST** /api/v1/foia_requests | 
 [**create_foia_request_followup_sent_event**](DefaultApi.md#create_foia_request_followup_sent_event) | **POST** /api/v1/admin/foia_requests/{foiaRequestId}/followup_sent_events | Record a sent FOIA follow-up
@@ -541,6 +543,7 @@ Method | HTTP request | Description
 [**regenerate_raw_contract_pdf**](DefaultApi.md#regenerate_raw_contract_pdf) | **POST** /api/v1/raw_contracts/{raw_contractId}/regenerate_pdf | 
 [**remove_admin_conference_school**](DefaultApi.md#remove_admin_conference_school) | **DELETE** /api/v1/admin/conferences/{id}/remove_school | 
 [**remove_admin_user_intercollegiate_authorization**](DefaultApi.md#remove_admin_user_intercollegiate_authorization) | **DELETE** /api/v1/admin/users/{id}/remove_intercollegiate_authorization | 
+[**replace_pending_requested_item_ri_note**](DefaultApi.md#replace_pending_requested_item_ri_note) | **PATCH** /api/v1/requested_items/{requestedItemId}/ri_note/replace_pending | 
 [**resolve_frs_export**](DefaultApi.md#resolve_frs_export) | **POST** /api/v1/frs_exports/resolve | 
 [**restore_admin_desk_report**](DefaultApi.md#restore_admin_desk_report) | **POST** /api/v1/admin/desk_reports/{uuid}/restore | 
 [**retry_frs_export**](DefaultApi.md#retry_frs_export) | **POST** /api/v1/frs_exports/{frsExportId}/retry | 
@@ -728,6 +731,107 @@ Name | Type | Description  | Notes
 **401** | Unauthorized |  -  |
 **403** | Forbidden - user is not a super admin |  -  |
 **404** | Not Found |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **attach_income_report_file**
+> IncomeReportAttachedFile attach_income_report_file(income_report_id, file, expected_coach_id, expected_year, school_id, change_note=change_note)
+
+Attach an Outside Income PDF to an existing income report that has no document yet (WINAD-10844), in one guarded write: the PDF is filed as a COACH RawContract under `school_id` and linked to the report, which is set to Complete. Use it when a coach's outside-income disclosure arrives after WinAD already holds the report for that coach and year; POST /raw_contracts followed by PATCH /income_reports/{incomeReportId} is the two-step alternative this replaces.
+
+Send multipart/form-data with the PDF as `file`, the coach and year the caller expects the report to have (`expected_coach_id`, `expected_year`) and the school the disclosure came from (`school_id`). The file must really be a PDF (its bytes are checked, not its name or declared type) and its name at most 255 characters, as for POST /raw_contracts. There is no size limit of our own: the API gateway's request limit applies.
+
+The inputs and the PDF are checked first (422). The report row is then locked and read again, and the write is refused with 409 and a machine-readable `code` when the report's coach is not `expected_coach_id` (`coach_mismatch`), its year is not `expected_year` (`year_mismatch`), it already has a document (`already_attached`), or it already holds an amount (`outside_income_cents`, 0 included: 0 means the form says no income) or a reporting period (`figures_present`): linking a document clears both (WINAD-10749), so they are protected rather than overwritten. A competing or repeated request waits for the first one and is then refused with `already_attached`, so the first attachment is kept. Any refusal or error leaves no RawContract, file or attachment behind.
+
+The write changes only the report (raw_contract_id, contract_status_id) and its new document; it does not touch FOIA requested items. Verify the response (`raw_contract_id` set, `contract_status` COMPLETE) before marking the matching Outside Income requested item received. The document is a COACH one, so its text extraction is queued as for any coach upload. Both rows are recorded in the audit history with the acting user (none for a client-credentials token), the API client and the optional change_note. Requires the winad_write scope and an admin user (super admin or a user-less service token).
+
+
+### Example
+
+* Api Key Authentication (ApiKey):
+* OAuth Authentication (Oauth2):
+
+```python
+import winthrop_client_python
+from winthrop_client_python.models.income_report_attached_file import IncomeReportAttachedFile
+from winthrop_client_python.rest import ApiException
+from pprint import pprint
+
+# Defining the host is optional and defaults to http://api-gateway.default.svc.cluster.local
+# See configuration.py for a list of all supported configuration parameters.
+configuration = winthrop_client_python.Configuration(
+    host = "http://api-gateway.default.svc.cluster.local"
+)
+
+# The client must configure the authentication and authorization parameters
+# in accordance with the API server security policy.
+# Examples for each auth method are provided below, use the example that
+# satisfies your auth use case.
+
+# Configure API key authorization: ApiKey
+configuration.api_key['ApiKey'] = os.environ["API_KEY"]
+
+# Uncomment below to setup prefix (e.g. Bearer) for API key, if needed
+# configuration.api_key_prefix['ApiKey'] = 'Bearer'
+
+configuration.access_token = os.environ["ACCESS_TOKEN"]
+
+# Enter a context with an instance of the API client
+with winthrop_client_python.ApiClient(configuration) as api_client:
+    # Create an instance of the API class
+    api_instance = winthrop_client_python.DefaultApi(api_client)
+    income_report_id = 56 # int | ID of the income report to attach the PDF to
+    file = None # bytearray | The Outside Income PDF
+    expected_coach_id = 56 # int | The coach the caller expects the report to belong to. A different coach is refused with 409 (code coach_mismatch).
+    expected_year = 56 # int | The year the caller expects the report to have (season end year). A different year is refused with 409 (code year_mismatch).
+    school_id = 56 # int | The school the disclosure came from; the filed document is stored under it. A missing value, one that is not a whole number or a school that does not exist is refused with 422 (errors.school_id).
+    change_note = 'change_note_example' # str | Optional. Why this change is being made, for the internal audit history. It is stored on every audit version this write creates. At most 500 characters after trimming; blank is the same as omitted; a value that is not text (a NUL character included) or is longer is refused with 422 (errors.change_note) before anything is written. Never returned by the write. (optional)
+
+    try:
+        api_response = api_instance.attach_income_report_file(income_report_id, file, expected_coach_id, expected_year, school_id, change_note=change_note)
+        print("The response of DefaultApi->attach_income_report_file:\n")
+        pprint(api_response)
+    except Exception as e:
+        print("Exception when calling DefaultApi->attach_income_report_file: %s\n" % e)
+```
+
+
+
+### Parameters
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **income_report_id** | **int**| ID of the income report to attach the PDF to | 
+ **file** | **bytearray**| The Outside Income PDF | 
+ **expected_coach_id** | **int**| The coach the caller expects the report to belong to. A different coach is refused with 409 (code coach_mismatch). | 
+ **expected_year** | **int**| The year the caller expects the report to have (season end year). A different year is refused with 409 (code year_mismatch). | 
+ **school_id** | **int**| The school the disclosure came from; the filed document is stored under it. A missing value, one that is not a whole number or a school that does not exist is refused with 422 (errors.school_id). | 
+ **change_note** | **str**| Optional. Why this change is being made, for the internal audit history. It is stored on every audit version this write creates. At most 500 characters after trimming; blank is the same as omitted; a value that is not text (a NUL character included) or is longer is refused with 422 (errors.change_note) before anything is written. Never returned by the write. | [optional] 
+
+### Return type
+
+[**IncomeReportAttachedFile**](IncomeReportAttachedFile.md)
+
+### Authorization
+
+[ApiKey](../README.md#ApiKey), [Oauth2](../README.md#Oauth2)
+
+### HTTP request headers
+
+ - **Content-Type**: multipart/form-data
+ - **Accept**: application/json
+
+### HTTP response details
+
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+**200** | The PDF was filed and linked; the report is returned with its document id and status |  -  |
+**401** | Unauthorized |  -  |
+**403** | Forbidden. The token lacks the winad_write OAuth scope or the user is not an admin. |  -  |
+**404** | Not Found. No income report with this id, or one the caller may not see. |  -  |
+**409** | The report is not the one expected, or already holds what the attachment would replace. Nothing was written. |  -  |
+**422** | The request was refused before anything was written (errors.file for a missing or non-PDF file, a file name longer than 255 characters or with a NUL character or bytes that are not UTF-8; errors.expected_coach_id, errors.expected_year or errors.school_id for a missing value (\&quot;is required\&quot;) or one that is not a whole number (\&quot;must be a whole number\&quot;); errors.school_id \&quot;was not found\&quot; for an unknown school; errors.change_note). |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -3326,7 +3430,7 @@ Name | Type | Description  | Notes
 **401** | Unauthorized |  -  |
 **403** | Forbidden - user is not a super admin |  -  |
 **404** | Coach not found |  -  |
-**422** | Validation errors |  -  |
+**422** | Validation errors. A PDF without a school is refused with errors.school_id when the coach has no position this season and no school_id was sent, or for a school that does not exist (\&quot;was not found\&quot;). Nothing is created. |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -4523,8 +4627,8 @@ Create an outside income report for a coach, optionally attaching a raw contract
 ```python
 import winthrop_client_python
 from winthrop_client_python.models.admin_income_report import AdminIncomeReport
-from winthrop_client_python.models.create_admin_contract_request_raw_contract import CreateAdminContractRequestRawContract
 from winthrop_client_python.models.create_admin_income_report_request_income_report import CreateAdminIncomeReportRequestIncomeReport
+from winthrop_client_python.models.update_admin_contract_request_raw_contract import UpdateAdminContractRequestRawContract
 from winthrop_client_python.rest import ApiException
 from pprint import pprint
 
@@ -4553,7 +4657,7 @@ with winthrop_client_python.ApiClient(configuration) as api_client:
     api_instance = winthrop_client_python.DefaultApi(api_client)
     change_note = 'change_note_example' # str |  (optional)
     income_report = winthrop_client_python.CreateAdminIncomeReportRequestIncomeReport() # CreateAdminIncomeReportRequestIncomeReport |  (optional)
-    raw_contract = winthrop_client_python.CreateAdminContractRequestRawContract() # CreateAdminContractRequestRawContract |  (optional)
+    raw_contract = winthrop_client_python.UpdateAdminContractRequestRawContract() # UpdateAdminContractRequestRawContract |  (optional)
 
     try:
         api_response = api_instance.create_admin_income_report(change_note=change_note, income_report=income_report, raw_contract=raw_contract)
@@ -4572,7 +4676,7 @@ Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **change_note** | **str**|  | [optional] 
  **income_report** | [**CreateAdminIncomeReportRequestIncomeReport**](CreateAdminIncomeReportRequestIncomeReport.md)|  | [optional] 
- **raw_contract** | [**CreateAdminContractRequestRawContract**](CreateAdminContractRequestRawContract.md)|  | [optional] 
+ **raw_contract** | [**UpdateAdminContractRequestRawContract**](UpdateAdminContractRequestRawContract.md)|  | [optional] 
 
 ### Return type
 
@@ -6038,8 +6142,8 @@ Create a termination agreement for a coach, optionally attaching a raw contract 
 ```python
 import winthrop_client_python
 from winthrop_client_python.models.admin_termination_agreement import AdminTerminationAgreement
-from winthrop_client_python.models.create_admin_contract_request_raw_contract import CreateAdminContractRequestRawContract
 from winthrop_client_python.models.create_termination_agreement_request_termination_agreement import CreateTerminationAgreementRequestTerminationAgreement
+from winthrop_client_python.models.update_admin_contract_request_raw_contract import UpdateAdminContractRequestRawContract
 from winthrop_client_python.rest import ApiException
 from pprint import pprint
 
@@ -6067,7 +6171,7 @@ with winthrop_client_python.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = winthrop_client_python.DefaultApi(api_client)
     termination_agreement = winthrop_client_python.CreateTerminationAgreementRequestTerminationAgreement() # CreateTerminationAgreementRequestTerminationAgreement | 
-    raw_contract = winthrop_client_python.CreateAdminContractRequestRawContract() # CreateAdminContractRequestRawContract |  (optional)
+    raw_contract = winthrop_client_python.UpdateAdminContractRequestRawContract() # UpdateAdminContractRequestRawContract |  (optional)
 
     try:
         api_response = api_instance.create_admin_termination_agreement(termination_agreement, raw_contract=raw_contract)
@@ -6085,7 +6189,7 @@ with winthrop_client_python.ApiClient(configuration) as api_client:
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **termination_agreement** | [**CreateTerminationAgreementRequestTerminationAgreement**](CreateTerminationAgreementRequestTerminationAgreement.md)|  | 
- **raw_contract** | [**CreateAdminContractRequestRawContract**](CreateAdminContractRequestRawContract.md)|  | [optional] 
+ **raw_contract** | [**UpdateAdminContractRequestRawContract**](UpdateAdminContractRequestRawContract.md)|  | [optional] 
 
 ### Return type
 
@@ -7543,6 +7647,94 @@ Name | Type | Description  | Notes
 **201** | Category created |  -  |
 **401** | Unauthorized |  -  |
 **422** | Validation error |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **create_first_requested_item_note**
+> RequestedItemNoteResponse create_first_requested_item_note(requested_item_id, create_first_requested_item_note_request)
+
+Create the first note on the reviewed Pending Compensation item only if no note or contract exists.
+
+### Example
+
+* Api Key Authentication (ApiKey):
+* OAuth Authentication (Oauth2):
+
+```python
+import winthrop_client_python
+from winthrop_client_python.models.create_first_requested_item_note_request import CreateFirstRequestedItemNoteRequest
+from winthrop_client_python.models.requested_item_note_response import RequestedItemNoteResponse
+from winthrop_client_python.rest import ApiException
+from pprint import pprint
+
+# Defining the host is optional and defaults to http://api-gateway.default.svc.cluster.local
+# See configuration.py for a list of all supported configuration parameters.
+configuration = winthrop_client_python.Configuration(
+    host = "http://api-gateway.default.svc.cluster.local"
+)
+
+# The client must configure the authentication and authorization parameters
+# in accordance with the API server security policy.
+# Examples for each auth method are provided below, use the example that
+# satisfies your auth use case.
+
+# Configure API key authorization: ApiKey
+configuration.api_key['ApiKey'] = os.environ["API_KEY"]
+
+# Uncomment below to setup prefix (e.g. Bearer) for API key, if needed
+# configuration.api_key_prefix['ApiKey'] = 'Bearer'
+
+configuration.access_token = os.environ["ACCESS_TOKEN"]
+
+# Enter a context with an instance of the API client
+with winthrop_client_python.ApiClient(configuration) as api_client:
+    # Create an instance of the API class
+    api_instance = winthrop_client_python.DefaultApi(api_client)
+    requested_item_id = 56 # int | 
+    create_first_requested_item_note_request = winthrop_client_python.CreateFirstRequestedItemNoteRequest() # CreateFirstRequestedItemNoteRequest | 
+
+    try:
+        api_response = api_instance.create_first_requested_item_note(requested_item_id, create_first_requested_item_note_request)
+        print("The response of DefaultApi->create_first_requested_item_note:\n")
+        pprint(api_response)
+    except Exception as e:
+        print("Exception when calling DefaultApi->create_first_requested_item_note: %s\n" % e)
+```
+
+
+
+### Parameters
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **requested_item_id** | **int**|  | 
+ **create_first_requested_item_note_request** | [**CreateFirstRequestedItemNoteRequest**](CreateFirstRequestedItemNoteRequest.md)|  | 
+
+### Return type
+
+[**RequestedItemNoteResponse**](RequestedItemNoteResponse.md)
+
+### Authorization
+
+[ApiKey](../README.md#ApiKey), [Oauth2](../README.md#Oauth2)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+### HTTP response details
+
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+**201** | The first note was created |  -  |
+**401** | Unauthorized |  -  |
+**403** | Forbidden |  -  |
+**404** | Record not found |  -  |
+**409** | The reviewed item is no longer eligible or a competing change occurred |  -  |
+**422** | Invalid first note or reviewed identity |  -  |
+**503** | System notes author was not found |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -43224,7 +43416,7 @@ This endpoint does not need any parameter.
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **mark_admin_foia_request_processed_followup**
-> mark_admin_foia_request_processed_followup(id, observed_cycle_key=observed_cycle_key)
+> mark_admin_foia_request_processed_followup(id, sent_on=sent_on, observed_cycle_key=observed_cycle_key)
 
 Mark a FOIA request as followed-up today (recomputes follow_up_date). Pass observed_cycle_key (the follow_up_cycle_key from the follow-up report) to make the call write nothing when a mark has already consumed that follow-up cycle and the request has moved on.
 
@@ -43262,10 +43454,11 @@ with winthrop_client_python.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = winthrop_client_python.DefaultApi(api_client)
     id = 56 # int | 
+    sent_on = '2013-10-20' # date | ISO date the follow-up was sent, no later than today and no earlier than the request date. Defaults to today; a later recorded send is preserved. May also be sent in a JSON body. (optional)
     observed_cycle_key = 'observed_cycle_key_example' # str | The follow_up_cycle_key the caller saw. When it no longer matches the request's current cycle and a mark already consumed the observed cycle, nothing is written and an already-processed response is returned. A key that differs only because of an unrelated edit does not block the call. May also be sent in a JSON body. (optional)
 
     try:
-        api_instance.mark_admin_foia_request_processed_followup(id, observed_cycle_key=observed_cycle_key)
+        api_instance.mark_admin_foia_request_processed_followup(id, sent_on=sent_on, observed_cycle_key=observed_cycle_key)
     except Exception as e:
         print("Exception when calling DefaultApi->mark_admin_foia_request_processed_followup: %s\n" % e)
 ```
@@ -43278,6 +43471,7 @@ with winthrop_client_python.ApiClient(configuration) as api_client:
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **id** | **int**|  | 
+ **sent_on** | **date**| ISO date the follow-up was sent, no later than today and no earlier than the request date. Defaults to today; a later recorded send is preserved. May also be sent in a JSON body. | [optional] 
  **observed_cycle_key** | **str**| The follow_up_cycle_key the caller saw. When it no longer matches the request&#39;s current cycle and a mark already consumed the observed cycle, nothing is written and an already-processed response is returned. A key that differs only because of an unrelated edit does not block the call. May also be sent in a JSON body. | [optional] 
 
 ### Return type
@@ -45283,6 +45477,93 @@ Name | Type | Description  | Notes
 **401** | Unauthorized |  -  |
 **403** | Forbidden - user is not a super admin |  -  |
 **404** | Not Found |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+# **replace_pending_requested_item_ri_note**
+> RequestedItemNoteResponse replace_pending_requested_item_ri_note(requested_item_id, replace_pending_requested_item_ri_note_request)
+
+Replace the reviewed note of one still Pending item. Never creates or appends.
+
+### Example
+
+* Api Key Authentication (ApiKey):
+* OAuth Authentication (Oauth2):
+
+```python
+import winthrop_client_python
+from winthrop_client_python.models.replace_pending_requested_item_ri_note_request import ReplacePendingRequestedItemRiNoteRequest
+from winthrop_client_python.models.requested_item_note_response import RequestedItemNoteResponse
+from winthrop_client_python.rest import ApiException
+from pprint import pprint
+
+# Defining the host is optional and defaults to http://api-gateway.default.svc.cluster.local
+# See configuration.py for a list of all supported configuration parameters.
+configuration = winthrop_client_python.Configuration(
+    host = "http://api-gateway.default.svc.cluster.local"
+)
+
+# The client must configure the authentication and authorization parameters
+# in accordance with the API server security policy.
+# Examples for each auth method are provided below, use the example that
+# satisfies your auth use case.
+
+# Configure API key authorization: ApiKey
+configuration.api_key['ApiKey'] = os.environ["API_KEY"]
+
+# Uncomment below to setup prefix (e.g. Bearer) for API key, if needed
+# configuration.api_key_prefix['ApiKey'] = 'Bearer'
+
+configuration.access_token = os.environ["ACCESS_TOKEN"]
+
+# Enter a context with an instance of the API client
+with winthrop_client_python.ApiClient(configuration) as api_client:
+    # Create an instance of the API class
+    api_instance = winthrop_client_python.DefaultApi(api_client)
+    requested_item_id = 56 # int | 
+    replace_pending_requested_item_ri_note_request = winthrop_client_python.ReplacePendingRequestedItemRiNoteRequest() # ReplacePendingRequestedItemRiNoteRequest | 
+
+    try:
+        api_response = api_instance.replace_pending_requested_item_ri_note(requested_item_id, replace_pending_requested_item_ri_note_request)
+        print("The response of DefaultApi->replace_pending_requested_item_ri_note:\n")
+        pprint(api_response)
+    except Exception as e:
+        print("Exception when calling DefaultApi->replace_pending_requested_item_ri_note: %s\n" % e)
+```
+
+
+
+### Parameters
+
+
+Name | Type | Description  | Notes
+------------- | ------------- | ------------- | -------------
+ **requested_item_id** | **int**|  | 
+ **replace_pending_requested_item_ri_note_request** | [**ReplacePendingRequestedItemRiNoteRequest**](ReplacePendingRequestedItemRiNoteRequest.md)|  | 
+
+### Return type
+
+[**RequestedItemNoteResponse**](RequestedItemNoteResponse.md)
+
+### Authorization
+
+[ApiKey](../README.md#ApiKey), [Oauth2](../README.md#Oauth2)
+
+### HTTP request headers
+
+ - **Content-Type**: application/json
+ - **Accept**: application/json
+
+### HTTP response details
+
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+**200** | Note replaced. Read the item and note again after commit for a fresh version. |  -  |
+**401** | Unauthorized |  -  |
+**403** | Forbidden |  -  |
+**404** | Requested item not found |  -  |
+**409** | Missing or changed note, changed item, no change or item no longer Pending |  -  |
+**422** | Invalid note or parameter set |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -47397,7 +47678,7 @@ Update an employment contract, optionally replacing its PDF (admin, super-admin 
 import winthrop_client_python
 from winthrop_client_python.models.admin_contract import AdminContract
 from winthrop_client_python.models.create_admin_contract_request_contract import CreateAdminContractRequestContract
-from winthrop_client_python.models.create_admin_contract_request_raw_contract import CreateAdminContractRequestRawContract
+from winthrop_client_python.models.update_admin_contract_request_raw_contract import UpdateAdminContractRequestRawContract
 from winthrop_client_python.rest import ApiException
 from pprint import pprint
 
@@ -47426,7 +47707,7 @@ with winthrop_client_python.ApiClient(configuration) as api_client:
     api_instance = winthrop_client_python.DefaultApi(api_client)
     id = 56 # int | 
     contract = winthrop_client_python.CreateAdminContractRequestContract() # CreateAdminContractRequestContract |  (optional)
-    raw_contract = winthrop_client_python.CreateAdminContractRequestRawContract() # CreateAdminContractRequestRawContract |  (optional)
+    raw_contract = winthrop_client_python.UpdateAdminContractRequestRawContract() # UpdateAdminContractRequestRawContract |  (optional)
 
     try:
         api_response = api_instance.update_admin_contract(id, contract=contract, raw_contract=raw_contract)
@@ -47445,7 +47726,7 @@ Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **id** | **int**|  | 
  **contract** | [**CreateAdminContractRequestContract**](CreateAdminContractRequestContract.md)|  | [optional] 
- **raw_contract** | [**CreateAdminContractRequestRawContract**](CreateAdminContractRequestRawContract.md)|  | [optional] 
+ **raw_contract** | [**UpdateAdminContractRequestRawContract**](UpdateAdminContractRequestRawContract.md)|  | [optional] 
 
 ### Return type
 
@@ -48722,8 +49003,8 @@ Update an income report, optionally replacing its attached raw contract PDF (adm
 ```python
 import winthrop_client_python
 from winthrop_client_python.models.admin_income_report import AdminIncomeReport
-from winthrop_client_python.models.create_admin_contract_request_raw_contract import CreateAdminContractRequestRawContract
 from winthrop_client_python.models.create_admin_income_report_request_income_report import CreateAdminIncomeReportRequestIncomeReport
+from winthrop_client_python.models.update_admin_contract_request_raw_contract import UpdateAdminContractRequestRawContract
 from winthrop_client_python.rest import ApiException
 from pprint import pprint
 
@@ -48753,7 +49034,7 @@ with winthrop_client_python.ApiClient(configuration) as api_client:
     id = 56 # int | ID of the income report
     change_note = 'change_note_example' # str |  (optional)
     income_report = winthrop_client_python.CreateAdminIncomeReportRequestIncomeReport() # CreateAdminIncomeReportRequestIncomeReport |  (optional)
-    raw_contract = winthrop_client_python.CreateAdminContractRequestRawContract() # CreateAdminContractRequestRawContract |  (optional)
+    raw_contract = winthrop_client_python.UpdateAdminContractRequestRawContract() # UpdateAdminContractRequestRawContract |  (optional)
 
     try:
         api_response = api_instance.update_admin_income_report(id, change_note=change_note, income_report=income_report, raw_contract=raw_contract)
@@ -48773,7 +49054,7 @@ Name | Type | Description  | Notes
  **id** | **int**| ID of the income report | 
  **change_note** | **str**|  | [optional] 
  **income_report** | [**CreateAdminIncomeReportRequestIncomeReport**](CreateAdminIncomeReportRequestIncomeReport.md)|  | [optional] 
- **raw_contract** | [**CreateAdminContractRequestRawContract**](CreateAdminContractRequestRawContract.md)|  | [optional] 
+ **raw_contract** | [**UpdateAdminContractRequestRawContract**](UpdateAdminContractRequestRawContract.md)|  | [optional] 
 
 ### Return type
 
@@ -50270,7 +50551,7 @@ Replace the attached PDF on a termination agreement (admin, super-admin only)
 ```python
 import winthrop_client_python
 from winthrop_client_python.models.admin_termination_agreement import AdminTerminationAgreement
-from winthrop_client_python.models.create_admin_contract_request_raw_contract import CreateAdminContractRequestRawContract
+from winthrop_client_python.models.update_admin_contract_request_raw_contract import UpdateAdminContractRequestRawContract
 from winthrop_client_python.rest import ApiException
 from pprint import pprint
 
@@ -50298,7 +50579,7 @@ with winthrop_client_python.ApiClient(configuration) as api_client:
     # Create an instance of the API class
     api_instance = winthrop_client_python.DefaultApi(api_client)
     id = 56 # int | 
-    raw_contract = winthrop_client_python.CreateAdminContractRequestRawContract() # CreateAdminContractRequestRawContract |  (optional)
+    raw_contract = winthrop_client_python.UpdateAdminContractRequestRawContract() # UpdateAdminContractRequestRawContract |  (optional)
 
     try:
         api_response = api_instance.update_admin_termination_agreement(id, raw_contract=raw_contract)
@@ -50316,7 +50597,7 @@ with winthrop_client_python.ApiClient(configuration) as api_client:
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **id** | **int**|  | 
- **raw_contract** | [**CreateAdminContractRequestRawContract**](CreateAdminContractRequestRawContract.md)|  | [optional] 
+ **raw_contract** | [**UpdateAdminContractRequestRawContract**](UpdateAdminContractRequestRawContract.md)|  | [optional] 
 
 ### Return type
 

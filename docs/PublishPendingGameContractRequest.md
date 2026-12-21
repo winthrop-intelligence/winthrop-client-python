@@ -7,6 +7,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **raw_contract_id** | **int** |  | 
 **expected_sha256** | **str** |  | 
+**expected_school_id** | **int** | The school the PDF was reviewed for. Optional for now; when sent it is enforced under the RawContract lock. | [optional] 
 **occurrences** | [**List[PublishPendingGameContractRequestOccurrencesInner]**](PublishPendingGameContractRequestOccurrencesInner.md) |  | 
 
 ## Example
